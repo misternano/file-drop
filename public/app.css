@@ -22,8 +22,10 @@
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
   --ease: cubic-bezier(0, 0, 0.2, 1);
 
-  /* Background: soft, large-scale Perlin (fractal) noise clouds with a faint blue tint. */
-  --clouds: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='1600' viewBox='0 0 1600 1600'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0013' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .68 0 0 0 0 1 .5 0 0 0 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E");
+  /* Background: two layers of soft, large-scale Perlin (fractal) noise with a faint blue tint.
+     They drift independently, so where they overlap the clouds slowly shift shape. */
+  --clouds-a: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='1600' viewBox='0 0 1600 1600'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0013' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .68 0 0 0 0 1 .42 0 0 0 -.17'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E");
+  --clouds-b: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1600' height='1600' viewBox='0 0 1600 1600'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0017' numOctaves='4' seed='23'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .68 0 0 0 0 1 .38 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E");
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -39,10 +41,21 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
 svg { display: block; flex-shrink: 0; }
-body::before {
-  /* Fixed and scaled to the viewport, so the clouds never tile or stretch with page length. */
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: var(--clouds) center / cover no-repeat;
+body::before, body::after {
+  /* Fixed to the viewport (and oversized, so drifting never shows an edge). */
+  content: ""; position: fixed; inset: -25%; z-index: -1; pointer-events: none;
+  background: center / cover no-repeat;
+  will-change: transform;
+}
+body::before { background-image: var(--clouds-a); animation: drift-a 50s ease-in-out infinite alternate; }
+body::after { background-image: var(--clouds-b); animation: drift-b 70s ease-in-out infinite alternate; }
+@keyframes drift-a {
+  from { transform: translate3d(-5%, -3%, 0) scale(1); }
+  to { transform: translate3d(5%, 4%, 0) scale(1.08); }
+}
+@keyframes drift-b {
+  from { transform: translate3d(4%, 3%, 0) rotate(0deg) scale(1.06); }
+  to { transform: translate3d(-4%, -5%, 0) rotate(5deg) scale(1); }
 }
 .hidden { display: none !important; }
 .sr-only {
@@ -190,5 +203,5 @@ select.input option { background: #1c1b1a; }
 .empty { text-align: center; color: var(--faint); font-size: 0.875rem; padding: 2rem 1rem; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
