@@ -120,11 +120,12 @@ function linkView(request: Request, link: LinkRow, files: FileRow[]) {
     expiresAt: link.expires_at,
     maxBytes: link.max_bytes,
     submittedAt: link.submitted_at,
-    submitterName: link.submitter_name,
-    message: link.message,
+    description: link.message,
+    submitterIp: link.submitter_ip,
+    submitterCountry: link.submitter_country,
     totalBytes: complete.reduce((n, f) => n + f.size, 0),
     uploadsInProgress: files.length - complete.length,
-    files: complete.map(publicFile),
+    files: complete.map((f) => ({ ...publicFile(f), uploaderIp: f.uploader_ip })),
   };
 }
 

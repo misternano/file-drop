@@ -10,7 +10,9 @@ import {
   type FileRow,
   type LinkRow,
 } from "./db";
-import { HttpError, json, randomToken, readJson, sanitizeFileName, uniqueName, type Env } from "./util";
+import {
+  HttpError, clientCountry, clientIp, json, randomToken, readJson, sanitizeFileName, uniqueName, type Env,
+} from "./util";
 
 const MiB = 1024 * 1024;
 /** R2 requires ≥5 MiB for every part except the last. */
@@ -19,7 +21,7 @@ const MIN_PART_SIZE = 10 * MiB;
 const MAX_PART_SIZE = 90 * MiB;
 const MAX_PARTS = 10_000;
 const MAX_FILES_PER_LINK = 1000;
-const MAX_MESSAGE_LENGTH = 5000;
+const MAX_DESCRIPTION_LENGTH = 5000;
 
 export function partSizeFor(size: number): number {
   const needed = Math.ceil(size / MAX_PARTS);
@@ -136,7 +138,7 @@ async function createFile(request: Request, env: Env, linkId: string): Promise<R
   if (size === 0) {
     await env.BUCKET.put(key, new Uint8Array(0), { httpMetadata: { contentType } });
     const inserted = await insertFile(env, link, {
-      id, name, key, size, contentType, uploadId: "", partSize, status: "complete", now,
+      id, name, key, size, contentType, uploadId: "", partSize, status: "complete", now, ip: clientIp(request),
     });
     if (!inserted) {
       await env.BUCKET.delete(key);
@@ -150,7 +152,7 @@ async function createFile(request: Request, env: Env, linkId: string): Promise<R
     customMetadata: { originalName: String(body.name ?? "").slice(0, 512) },
   });
   const inserted = await insertFile(env, link, {
-    id, name, key, size, contentType, uploadId: mpu.uploadId, partSize, status: "uploading", now,
+    id, name, key, size, contentType, uploadId: mpu.uploadId, partSize, status: "uploading", now, ip: clientIp(request),
   });
   if (!inserted) {
     await mpu.abort().catch(() => {});
@@ -171,19 +173,19 @@ async function insertFile(
   link: LinkRow,
   f: {
     id: string; name: string; key: string; size: number; contentType: string;
-    uploadId: string; partSize: number; status: FileRow["status"]; now: number;
+    uploadId: string; partSize: number; status: FileRow["status"]; now: number; ip: string | null;
   },
 ): Promise<boolean> {
   try {
     const res = await env.DB.prepare(
-      `INSERT INTO files (id, link_id, name, key, size, content_type, upload_id, part_size, status, created_at, completed_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      `INSERT INTO files (id, link_id, name, key, size, content_type, upload_id, part_size, status, created_at, completed_at, uploader_ip)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
        WHERE EXISTS (${OPEN_LINK_SQL})
          AND (? IS NULL OR (SELECT COALESCE(SUM(size), 0) FROM files WHERE link_id = ?) + ? <= ?)`,
     )
       .bind(
         f.id, link.id, f.name, f.key, f.size, f.contentType, f.uploadId, f.partSize, f.status, f.now,
-        f.status === "complete" ? f.now : null,
+        f.status === "complete" ? f.now : null, f.ip,
         link.id, f.now,
         link.max_bytes, link.id, f.size, link.max_bytes,
       )
@@ -293,19 +295,22 @@ async function submit(
   linkId: string,
 ): Promise<Response> {
   const link = await requireOpenLink(env, linkId);
-  const body = await readJson<{ name?: unknown; message?: unknown }>(request);
-  const name = typeof body.name === "string" ? body.name.trim().slice(0, 200) || null : null;
-  const message =
-    typeof body.message === "string" ? body.message.trim().slice(0, MAX_MESSAGE_LENGTH) || null : null;
+  const body = await readJson<{ description?: unknown }>(request);
+  const description =
+    typeof body.description === "string"
+      ? body.description.trim().slice(0, MAX_DESCRIPTION_LENGTH) || null
+      : null;
+  const ip = clientIp(request);
+  const country = clientCountry(request);
 
   const now = Date.now();
   // The single-use switch: flips exactly once, atomically, and only with ≥1 finished file.
   const res = await env.DB.prepare(
-    `UPDATE links SET status = 'submitted', submitted_at = ?, submitter_name = ?, message = ?
+    `UPDATE links SET status = 'submitted', submitted_at = ?, message = ?, submitter_ip = ?, submitter_country = ?
      WHERE id = ? AND status = 'open' AND (expires_at IS NULL OR expires_at > ?)
        AND EXISTS (SELECT 1 FROM files WHERE link_id = ? AND status = 'complete')`,
   )
-    .bind(now, name, message, linkId, now, linkId)
+    .bind(now, description, ip, country, linkId, now, linkId)
     .run();
 
   if (res.meta.changes !== 1) {
@@ -317,7 +322,7 @@ async function submit(
   const files = (await getFiles(env, linkId)).filter((f) => f.status === "complete");
 
   if (env.NOTIFY_WEBHOOK_URL) {
-    ctx.waitUntil(notify(env.NOTIFY_WEBHOOK_URL, request, link, files, name, message));
+    ctx.waitUntil(notify(env.NOTIFY_WEBHOOK_URL, request, link, files, description, ip, country));
   }
   return json({ ok: true, files: files.map(publicFile) });
 }
@@ -327,16 +332,17 @@ async function notify(
   request: Request,
   link: LinkRow,
   files: FileRow[],
-  name: string | null,
-  message: string | null,
+  description: string | null,
+  ip: string | null,
+  country: string | null,
 ): Promise<void> {
   const total = files.reduce((n, f) => n + f.size, 0);
   const origin = new URL(request.url).origin;
   const text =
     `📥 File drop submitted${link.label ? `: ${link.label}` : ""}\n` +
     `${files.length} file(s), ${formatBytes(total)}` +
-    (name ? `\nFrom: ${name}` : "") +
-    (message ? `\nMessage: ${message}` : "") +
+    (ip ? `\nFrom IP: ${ip}${country ? ` (${country})` : ""}` : "") +
+    (description ? `\nDescription: ${description}` : "") +
     `\nR2 prefix: ${link.prefix}/\n${origin}/admin`;
   try {
     await fetch(url, {

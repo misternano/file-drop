@@ -93,7 +93,9 @@ describe("drop flow", () => {
     const stored = await env.BUCKET.get(`${link.prefix}/hello.txt`);
     expect(await stored!.text()).toBe("hello world");
 
-    const sub = await jsonReq(`/api/drop/${link.id}/submit`, "POST", { name: "Alex", message: "here you go" });
+    const sub = await jsonReq(
+      `/api/drop/${link.id}/submit`, "POST", { description: "here you go" }, { "cf-connecting-ip": "203.0.113.7" },
+    );
     expect(sub.status).toBe(200);
     expect(sub.data.files).toHaveLength(1);
 
@@ -106,7 +108,8 @@ describe("drop flow", () => {
 
     const list = await jsonReq("/api/admin/links", "GET", undefined, ADMIN);
     const row = list.data.links.find((l: any) => l.id === link.id);
-    expect(row).toMatchObject({ state: "submitted", submitterName: "Alex", message: "here you go", totalBytes: 11 });
+    expect(row).toMatchObject({ state: "submitted", description: "here you go", submitterIp: "203.0.113.7", totalBytes: 11 });
+    expect(row).not.toHaveProperty("submitterName");
 
     const dl = await req(`/api/admin/files/${row.files[0].id}`, { headers: ADMIN });
     expect(dl.status).toBe(200);
@@ -125,6 +128,20 @@ describe("drop flow", () => {
     const back = new Uint8Array(await obj!.arrayBuffer());
     expect(back.byteLength).toBe(content.byteLength);
     expect(back.every((b, i) => b === content[i])).toBe(true);
+  });
+
+  it("records the uploader's IP on each file", async () => {
+    const link = await createLink();
+    const created = await jsonReq(
+      `/api/drop/${link.id}/files`, "POST", { name: "ip.txt", size: 0 }, { "cf-connecting-ip": "2001:db8::1" },
+    );
+    expect(created.status).toBe(201);
+    const list = await jsonReq("/api/admin/links", "GET", undefined, ADMIN);
+    const row = list.data.links.find((l: any) => l.id === link.id);
+    expect(row.files[0].uploaderIp).toBe("2001:db8::1");
+    // ...but the recipient's own view never exposes it.
+    const pub = await jsonReq(`/api/drop/${link.id}`, "GET");
+    expect(pub.data.files[0]).not.toHaveProperty("uploaderIp");
   });
 
   it("handles empty files", async () => {

@@ -4,10 +4,12 @@ Single-use upload links backed by Cloudflare R2.
 
 1. You create a share link in `/admin`. You can add a label, an expiry, and a size cap.
 2. You send the link (`https://<your-worker>/d/<token>`) to someone.
-3. They drag in files. Each file uploads straight into your R2 bucket as they add it. They can remove files, then press **Submit** and optionally add their name and a message.
+3. They drag in files. Each file uploads straight into your R2 bucket as they add it. They can remove files, then press **Submit** and optionally add a description.
 4. Submitting expires the link for good. You see the drop in `/admin` and can download from there, or browse the bucket directly.
 
-It's one Cloudflare Worker. **R2** holds the files, **D1** keeps track of links, and the UI is static HTML/JS with no build step.
+It's one Cloudflare Worker.
+
+The UI follows the ncc.dev look (mp3.ncc.dev, music.ncc.dev): dark ink hero, stone content section and a film-grain background. To change the accent colour, edit `--accent`, `--accent-soft` and `--accent-deep` at the top of `public/app.css`. **R2** holds the files, **D1** keeps track of links, and the UI is static HTML/JS with no build step.
 
 ## How it works
 
@@ -15,6 +17,7 @@ It's one Cloudflare Worker. **R2** holds the files, **D1** keeps track of links,
 - **Uploads stream through the Worker** using R2 multipart uploads. No S3 API keys or bucket CORS setup are needed. Files are split into parts of 10 MiB or more, uploaded 3 parts at a time with retries, so file size is effectively unlimited (up to about 900 GB per file).
 - **Single use is atomic.** Submitting runs one conditional `UPDATE … WHERE status = 'open'` in D1, so a link can be submitted only once. Uploads still in flight when the link closes are aborted. An upload that tries to finish after the link closes is rejected, and its object is deleted.
 - **Files land at** `<date>_<label-slug>_<random>/<filename>` in the bucket. Names are sanitised (no `/` or `\`). Duplicates become `name (2).ext`.
+- **IP logging:** the submitter's IP (and country, from Cloudflare) is recorded on submit, and each file records the IP that uploaded it. Both show in `/admin` and in the webhook notification. They're never shown back to the recipient.
 - **Admin auth** uses one secret, `ADMIN_TOKEN`. The browser gets an `HttpOnly`, `SameSite=Strict` session cookie. Scripts can send `Authorization: Bearer $ADMIN_TOKEN` instead.
 
 ## Deploy
@@ -38,6 +41,15 @@ To use an existing bucket or database instead, edit `bucket_name` or add `databa
 - **Custom domain:** add a route under Workers → your worker → *Domains & Routes*.
 - **Notifications:** set `NOTIFY_WEBHOOK_URL` in `wrangler.jsonc` to a Discord or Slack-compatible webhook. It's POSTed `{"content", "text"}` when a drop is submitted.
 - **Extra protection for `/admin`:** put `/admin*` and `/api/admin/*` behind Cloudflare Access.
+
+## Updating
+
+After pulling changes, deploy and re-run migrations. Applying migrations is safe to repeat; it only applies new ones.
+
+```bash
+npx wrangler deploy
+npm run db:migrate:remote
+```
 
 ## Local development
 
@@ -63,7 +75,7 @@ Everything the UI does goes through this JSON API.
 | Method | Path | Auth | |
 |---|---|---|---|
 | POST | `/api/admin/links` | admin | `{label?, expiresInHours?, maxBytes?}` → link incl. `url` |
-| GET | `/api/admin/links` | admin | all links with state, files, sender name and message |
+| GET | `/api/admin/links` | admin | all links with state, files, description and submitter IP |
 | POST | `/api/admin/links/:id/revoke` | admin | close a link without deleting anything |
 | DELETE | `/api/admin/links/:id` | admin | delete the link **and its files in R2** |
 | GET | `/api/admin/files/:fileId` | admin | download a file |
@@ -72,7 +84,7 @@ Everything the UI does goes through this JSON API.
 | PUT | `/api/drop/:id/files/:fileId/parts/:n` | link | raw bytes of part *n* → `{partNumber, etag}` |
 | POST | `/api/drop/:id/files/:fileId/complete` | link | `{parts: [{partNumber, etag}]}` |
 | DELETE | `/api/drop/:id/files/:fileId` | link | remove a file before submitting |
-| POST | `/api/drop/:id/submit` | link | `{name?, message?}` — closes the link |
+| POST | `/api/drop/:id/submit` | link | `{description?}` — closes the link |
 
 To create a link from the command line:
 

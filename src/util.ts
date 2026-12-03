@@ -6,6 +6,16 @@ export interface Env {
   NOTIFY_WEBHOOK_URL?: string;
 }
 
+/** The visitor's IP as seen by Cloudflare's edge. */
+export function clientIp(request: Request): string | null {
+  return request.headers.get("cf-connecting-ip");
+}
+
+export function clientCountry(request: Request): string | null {
+  const country = (request.cf as { country?: unknown } | undefined)?.country;
+  return typeof country === "string" ? country : null;
+}
+
 export class HttpError extends Error {
   constructor(
     public status: number,

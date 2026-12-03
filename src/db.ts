@@ -9,8 +9,12 @@ export interface LinkRow {
   expires_at: number | null;
   max_bytes: number | null;
   submitted_at: number | null;
+  /** Legacy: no longer collected. */
   submitter_name: string | null;
+  /** The recipient's description of what they sent. */
   message: string | null;
+  submitter_ip: string | null;
+  submitter_country: string | null;
 }
 
 export interface FileRow {
@@ -25,6 +29,7 @@ export interface FileRow {
   status: "uploading" | "complete";
   created_at: number;
   completed_at: number | null;
+  uploader_ip: string | null;
 }
 
 /** What a link looks like from the outside: stored status plus time-based expiry. */
