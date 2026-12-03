@@ -7,25 +7,14 @@ const PART_RETRIES = 4;
 
 const $ = (id) => document.getElementById(id);
 const els = {
-  hero: $("hero"), eyebrow: $("eyebrow"), headline: $("headline"), lede: $("lede"), heroActions: $("hero-actions"),
-  orbit: $("orbit"), scState: $("sc-state"), scAside: $("sc-aside"), scFiles: $("sc-files"), scSize: $("sc-size"),
-  scLimit: $("sc-limit"), scMeter: $("sc-meter"), scChips: $("sc-chips"),
-  upload: $("upload"), dropzone: $("dropzone"), picker: $("picker"), fileCard: $("file-card"), list: $("files"),
+  loading: $("loading"), viewDrop: $("view-drop"), viewMsg: $("view-msg"),
+  msgTitle: $("msg-title"), msgText: $("msg-text"), eyebrow: $("eyebrow"), meta: $("meta"),
+  dropzone: $("dropzone"), picker: $("picker"), fileCard: $("file-card"), list: $("files"),
   description: $("description"), submit: $("submit"), status: $("status"), error: $("error"),
 };
 
-const ICONS = {
-  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-  check: '<path d="M20 6 9 17l-5-5"/>',
-  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
-  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
-};
-function icon(name) {
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
-}
+const X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
 
-/** @type {{label: string, maxBytes: number|null, expiresAt: number|null}} */
-let link = { label: "", maxBytes: null, expiresAt: null };
 /** Each entry: { key, name, size, file?, serverId?, status, loaded, xhrs:Set, cancelled, li } */
 const entries = [];
 const queue = [];
@@ -41,32 +30,26 @@ function fmtBytes(n) {
   return `${n.toFixed(i && n < 10 ? 1 : 0)} ${u[i]}`;
 }
 
-function fmtWhen(ms) {
-  const days = Math.round((ms - Date.now()) / 86400000);
-  if (days >= 2) return `Expires in ${days} days`;
-  const hours = Math.max(1, Math.round((ms - Date.now()) / 3600000));
-  return `Expires in ${hours} hour${hours === 1 ? "" : "s"}`;
+function fmtExpiry(ms) {
+  const hours = (ms - Date.now()) / 3600000;
+  if (hours >= 48) return `expires in ${Math.round(hours / 24)} days`;
+  const h = Math.max(1, Math.round(hours));
+  return `expires in ${h} hour${h === 1 ? "" : "s"}`;
 }
 
-/** Swap the hero copy and hide the upload UI — used once the link can't take files anymore. */
-function showFinal({ eyebrow, headline, lede, keepCard }) {
-  els.eyebrow.textContent = eyebrow;
-  els.headline.textContent = headline;
-  els.lede.textContent = lede;
-  els.heroActions.classList.add("hidden");
-  els.upload.classList.add("hidden");
-  els.orbit.classList.toggle("hidden", !keepCard);
-  els.hero.classList.toggle("solo", !keepCard);
+/** Replace the form with a one-line message (link closed, or files sent). */
+function showMessage(title, text) {
+  els.msgTitle.textContent = title;
+  els.msgText.textContent = text;
+  els.loading.classList.add("hidden");
+  els.viewDrop.classList.add("hidden");
+  els.viewMsg.classList.remove("hidden");
 }
 
 function closeLink(reason) {
   closed = true;
   for (const e of entries) for (const x of e.xhrs) x.abort();
-  showFinal({
-    eyebrow: "Link unavailable",
-    headline: "This link is closed.",
-    lede: reason || "This link is no longer accepting files.",
-  });
+  showMessage("Link closed", reason || "This link is no longer accepting files.");
 }
 
 async function call(method, path, body) {
@@ -89,8 +72,8 @@ async function call(method, path, body) {
 function render(e) {
   if (!e.li) {
     e.li = document.createElement("li");
-    e.li.innerHTML = `<span class="idx"></span><span class="name"></span><span class="meta"></span>
-      <button class="text-btn danger" type="button" aria-label="Remove">${icon("x")}</button>
+    e.li.innerHTML = `<span class="name"></span><span class="meta-col"></span>
+      <button class="text-btn danger" type="button" aria-label="Remove">${X_ICON}</button>
       <div class="bar"><span></span></div>`;
     e.li.querySelector("button").addEventListener("click", () => removeEntry(e));
     els.list.appendChild(e.li);
@@ -98,10 +81,9 @@ function render(e) {
   const nameEl = e.li.querySelector(".name");
   nameEl.textContent = e.name;
   nameEl.title = e.name;
-  const meta = e.li.querySelector(".meta");
   const pct = e.size ? Math.floor((e.loaded / e.size) * 100) : 100;
   e.li.className = e.status === "done" ? "done" : e.status === "failed" ? "failed" : "";
-  meta.textContent =
+  e.li.querySelector(".meta-col").textContent =
     e.status === "done" ? fmtBytes(e.size)
     : e.status === "failed" ? `Failed: ${e.error || "try again"}`
     : e.status === "queued" ? `Waiting · ${fmtBytes(e.size)}`
@@ -112,15 +94,8 @@ function render(e) {
   updateSummary();
 }
 
-function renumber() {
-  els.fileCard.classList.toggle("hidden", entries.length === 0);
-  entries.forEach((e, i) => {
-    if (e.li) e.li.querySelector(".idx").textContent = String(i + 1).padStart(2, "0");
-  });
-}
-
 function updateSummary() {
-  renumber();
+  els.fileCard.classList.toggle("hidden", entries.length === 0);
   const done = entries.filter((e) => e.status === "done");
   const busy = entries.filter((e) => e.status === "queued" || e.status === "uploading");
   const total = done.reduce((n, e) => n + e.size, 0);
@@ -128,43 +103,8 @@ function updateSummary() {
   els.status.textContent = busy.length
     ? `Uploading ${busy.length} file${busy.length === 1 ? "" : "s"}…`
     : done.length
-      ? `${done.length} file${done.length === 1 ? "" : "s"} ready · ${fmtBytes(total)}`
-      : "Add at least one file to submit.";
-  renderCard();
-}
-
-/** The status card in the hero mirrors what's happening below. */
-function renderCard() {
-  const live = entries.filter((e) => e.status !== "failed" && e.status !== "removing");
-  const busy = live.filter((e) => e.status === "queued" || e.status === "uploading");
-  const reserved = live.reduce((n, e) => n + e.size, 0);
-  const loaded = live.reduce((n, e) => n + (e.status === "done" ? e.size : e.loaded || 0), 0);
-
-  if (!closed) {
-    els.scState.textContent = busy.length ? "Uploading" : live.length ? "Ready to submit" : "Waiting for files";
-    els.scState.classList.toggle("idle", !busy.length && !live.length);
-  }
-  els.scAside.textContent = link.expiresAt && !closed ? fmtWhen(link.expiresAt) : "";
-  els.scFiles.textContent = String(live.length);
-  els.scSize.textContent = fmtBytes(reserved);
-  els.scLimit.textContent = link.maxBytes ? fmtBytes(link.maxBytes) : "None";
-  const pct = link.maxBytes ? (reserved / link.maxBytes) * 100 : reserved ? (loaded / reserved) * 100 : 0;
-  els.scMeter.style.width = `${Math.min(100, pct)}%`;
-
-  const chips = live.slice(-4).map((e) => {
-    const c = document.createElement("span");
-    c.className = `chip${e.status === "done" ? "" : " accent"}`;
-    c.innerHTML = icon(e.status === "done" ? "file" : "upload") + "<span></span>";
-    c.querySelector("span").textContent = e.name;
-    return c;
-  });
-  if (!chips.length) {
-    const c = document.createElement("span");
-    c.className = "chip";
-    c.innerHTML = icon("upload") + "<span>Nothing yet</span>";
-    chips.push(c);
-  }
-  els.scChips.replaceChildren(...chips);
+      ? `${done.length} file${done.length === 1 ? "" : "s"} · ${fmtBytes(total)}`
+      : "";
 }
 
 // ---------- adding / removing ----------
@@ -324,16 +264,10 @@ async function submit() {
     const res = await call("POST", "/submit", { description: els.description.value });
     closed = true;
     const total = res.files.reduce((n, f) => n + f.size, 0);
-    showFinal({
-      eyebrow: link.label || "Delivered",
-      headline: "Files sent.",
-      lede: `${res.files.length} file${res.files.length === 1 ? "" : "s"} (${fmtBytes(total)}) delivered. This link has now expired, so you can close this page.`,
-      keepCard: true,
-    });
-    els.scState.textContent = "Delivered";
-    els.scState.classList.remove("idle");
-    renderCard();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    showMessage(
+      "Sent",
+      `${res.files.length} file${res.files.length === 1 ? "" : "s"} (${fmtBytes(total)}) delivered. This link has now expired, so you can close this page.`,
+    );
   } catch (err) {
     if (err instanceof LinkClosedError) return;
     els.error.textContent = err.message;
@@ -371,25 +305,26 @@ window.addEventListener("beforeunload", (ev) => {
   if (!linkId) return closeLink("This link is incomplete. Check you copied all of it.");
   try {
     const data = await call("GET", "");
-    link = { label: data.label || "", maxBytes: data.maxBytes, expiresAt: data.expiresAt };
-    if (link.label) {
-      els.eyebrow.textContent = link.label;
-      document.title = `Send files · ${link.label}`;
+    if (data.label) {
+      els.eyebrow.textContent = data.label;
+      els.eyebrow.classList.remove("hidden");
+      document.title = `Send files · ${data.label}`;
     }
-    els.lede.textContent =
-      "Files go straight into a private bucket as you add them. When everything's in, press submit. This link only works once.";
+    const meta = [];
+    if (data.maxBytes) meta.push(`Up to ${fmtBytes(data.maxBytes)} total`);
+    if (data.expiresAt) meta.push(fmtExpiry(data.expiresAt));
+    els.meta.textContent = meta.join(" · ").replace(/^./, (c) => c.toUpperCase());
     // Files uploaded earlier (e.g. before a page reload) are still part of this drop.
     for (const f of data.files) {
       const e = { key: f.id, serverId: f.id, name: f.name, size: f.size, status: "done", loaded: f.size, xhrs: new Set() };
       entries.push(e);
       render(e);
     }
-    els.heroActions.classList.remove("hidden");
-    els.orbit.classList.remove("hidden");
-    els.upload.classList.remove("hidden");
+    els.loading.classList.add("hidden");
+    els.viewDrop.classList.remove("hidden");
     updateSummary();
   } catch (err) {
     if (err instanceof LinkClosedError) return;
-    els.lede.textContent = `Couldn't load this link: ${err.message}`;
+    els.loading.textContent = `Couldn't load this link: ${err.message}`;
   }
 })();

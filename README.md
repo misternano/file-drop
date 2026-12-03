@@ -9,7 +9,7 @@ Single-use upload links backed by Cloudflare R2.
 
 It's one Cloudflare Worker.
 
-The UI follows the ncc.dev look (mp3.ncc.dev, music.ncc.dev): dark ink hero, stone content section and a film-grain background. To change the accent colour, edit `--accent`, `--accent-soft` and `--accent-deep` at the top of `public/app.css`. **R2** holds the files, **D1** keeps track of links, and the UI is static HTML/JS with no build step.
+The UI is a single dark column with a film-grain background, loosely inspired by the ncc.dev sites. To change the accent colour, edit `--accent` and `--accent-soft` at the top of `public/app.css`. **R2** holds the files, **D1** keeps track of links, and the UI is static HTML/JS with no build step.
 
 ## How it works
 
