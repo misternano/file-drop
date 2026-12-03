@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Send files</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/drop.js" defer></script>
+</head>
+<body>
+<main>
+  <div id="loading" class="muted">Loading…</div>
+
+  <section id="closed" class="panel center hidden">
+    <div class="big-icon" aria-hidden="true">🔒</div>
+    <h1>Link unavailable</h1>
+    <p id="closed-reason" class="muted"></p>
+  </section>
+
+  <section id="done" class="panel center hidden">
+    <div class="big-icon" aria-hidden="true">✅</div>
+    <h1>Files sent</h1>
+    <p class="muted"><span id="done-summary"></span> This link has now expired.</p>
+  </section>
+
+  <section id="drop" class="hidden">
+    <h1 id="title">Send files</h1>
+    <p class="muted small" id="limits"></p>
+
+    <div class="panel">
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose files to upload">
+        <p><strong>Choose files</strong> or drag them here</p>
+        <p class="muted small">Files upload as soon as you add them. Nothing is sent until you press Submit.</p>
+      </div>
+      <input id="picker" type="file" multiple class="hidden">
+      <ul id="files" class="files" aria-live="polite"></ul>
+    </div>
+
+    <div class="panel">
+      <div class="field">
+        <label for="sender">Your name <span class="muted">(optional)</span></label>
+        <input id="sender" type="text" maxlength="200" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="message">Message <span class="muted">(optional)</span></label>
+        <textarea id="message" maxlength="5000"></textarea>
+      </div>
+      <p class="muted small">Submitting closes this link — it can only be used once.</p>
+      <div class="actions">
+        <span id="status" class="muted small"></span>
+        <button id="submit" class="primary" disabled>Submit</button>
+      </div>
+      <div id="error" class="error" role="alert"></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>
