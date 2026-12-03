@@ -10,6 +10,7 @@ import {
   type FileRow,
   type LinkRow,
 } from "./db";
+import { sendNotification } from "./notify";
 import {
   HttpError, clientCountry, clientIp, json, randomToken, readJson, sanitizeFileName, uniqueName, type Env,
 } from "./util";
@@ -48,7 +49,7 @@ async function requireOpenLink(env: Env, id: string): Promise<LinkRow> {
 function closedMessage(state: string): string {
   switch (state) {
     case "submitted":
-      return "This link has already been used — the files were submitted.";
+      return "This link has already been used.";
     case "revoked":
       return "This link has been revoked.";
     case "expired":
@@ -322,45 +323,18 @@ async function submit(
   const files = (await getFiles(env, linkId)).filter((f) => f.status === "complete");
 
   if (env.NOTIFY_WEBHOOK_URL) {
-    ctx.waitUntil(notify(env.NOTIFY_WEBHOOK_URL, request, link, files, description, ip, country));
+    ctx.waitUntil(
+      sendNotification(env.NOTIFY_WEBHOOK_URL, {
+        label: link.label,
+        description,
+        ip,
+        country,
+        prefix: link.prefix,
+        submittedAt: now,
+        adminUrl: `${new URL(request.url).origin}/admin`,
+        files: files.map((f) => ({ name: f.name, size: f.size })),
+      }),
+    );
   }
   return json({ ok: true, files: files.map(publicFile) });
-}
-
-async function notify(
-  url: string,
-  request: Request,
-  link: LinkRow,
-  files: FileRow[],
-  description: string | null,
-  ip: string | null,
-  country: string | null,
-): Promise<void> {
-  const total = files.reduce((n, f) => n + f.size, 0);
-  const origin = new URL(request.url).origin;
-  const text =
-    `📥 File drop submitted${link.label ? `: ${link.label}` : ""}\n` +
-    `${files.length} file(s), ${formatBytes(total)}` +
-    (ip ? `\nFrom IP: ${ip}${country ? ` (${country})` : ""}` : "") +
-    (description ? `\nDescription: ${description}` : "") +
-    `\nR2 prefix: ${link.prefix}/\n${origin}/admin`;
-  try {
-    await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ content: text.slice(0, 1900), text }),
-    });
-  } catch (err) {
-    console.error("notify webhook failed", err);
-  }
-}
-
-function formatBytes(n: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  while (n >= 1024 && i < units.length - 1) {
-    n /= 1024;
-    i++;
-  }
-  return `${n.toFixed(i ? 1 : 0)} ${units[i]}`;
 }

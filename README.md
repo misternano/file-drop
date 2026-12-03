@@ -9,7 +9,7 @@ Single-use upload links backed by Cloudflare R2.
 
 It's one Cloudflare Worker.
 
-The UI is a single dark column with a film-grain background, loosely inspired by the ncc.dev sites. To change the accent colour, edit `--accent` and `--accent-soft` at the top of `public/app.css`. **R2** holds the files, **D1** keeps track of links, and the UI is static HTML/JS with no build step.
+The UI is a single dark column over a soft Perlin-noise background, loosely inspired by the ncc.dev sites. To change the accent colour, edit `--accent` and `--accent-soft` at the top of `public/app.css`. **R2** holds the files, **D1** keeps track of links, and the UI is static HTML/JS with no build step.
 
 ## How it works
 
@@ -39,7 +39,7 @@ To use an existing bucket or database instead, edit `bucket_name` or add `databa
 **Optional extras:**
 
 - **Custom domain:** add a route under Workers → your worker → *Domains & Routes*.
-- **Notifications:** set `NOTIFY_WEBHOOK_URL` in `wrangler.jsonc` to a Discord or Slack-compatible webhook. It's POSTed `{"content", "text"}` when a drop is submitted.
+- **Notifications:** set `NOTIFY_WEBHOOK_URL` in `wrangler.jsonc` to a webhook URL, and you'll get a message each time a drop is submitted. A Discord webhook gets a rich embed: label, description, file count, total size, sender IP with a country flag, a file list and the R2 folder. It links straight to `/admin`, and can't @-mention anyone. Any other URL gets a plain `{"text", "content"}` JSON body, which works with Slack-style webhooks.
 - **Extra protection for `/admin`:** put `/admin*` and `/api/admin/*` behind Cloudflare Access.
 
 ## Updating

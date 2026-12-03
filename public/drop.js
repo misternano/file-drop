@@ -266,7 +266,7 @@ async function submit() {
     const total = res.files.reduce((n, f) => n + f.size, 0);
     showMessage(
       "Sent",
-      `${res.files.length} file${res.files.length === 1 ? "" : "s"} (${fmtBytes(total)}) delivered. This link has now expired, so you can close this page.`,
+      `${res.files.length} file${res.files.length === 1 ? "" : "s"} (${fmtBytes(total)}) sent. You can close this page.`,
     );
   } catch (err) {
     if (err instanceof LinkClosedError) return;
@@ -302,7 +302,7 @@ window.addEventListener("beforeunload", (ev) => {
 });
 
 (async function init() {
-  if (!linkId) return closeLink("This link is incomplete. Check you copied all of it.");
+  if (!linkId) return closeLink("This link is incomplete. Check that you copied all of it.");
   try {
     const data = await call("GET", "");
     if (data.label) {
